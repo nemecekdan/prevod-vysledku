@@ -1,0 +1,77 @@
+PŘEVOD VÝSLEDKŮ Z ELEVIENU – NÁVOD
+==================================
+
+PRVNÍ SPUŠTĚNÍ – WINDOWS (jen jednou)
+1. Rozbalte složku kamkoli, např. do Dokumentů.
+2. Dvakrát klikněte na soubor spustit.bat.
+   Když chybí Python, aplikace se ho pokusí sama nainstalovat. Kdyby to
+   nešlo, nainstalujte ho z https://www.python.org/downloads/ (zaškrtněte
+   „Add python.exe to PATH“) a spustit.bat spusťte znovu.
+   (Kdyby Windows ukázal „Systém Windows ochránil váš počítač“, klikněte na
+   „Další informace“ → „Přesto spustit“.)
+3. Instalace trvá asi minutu, pak se otevře okno aplikace.
+Od té doby je aplikace v nabídce Start a na ploše jako
+„Převod výsledků z Elevienu“.
+
+PRVNÍ SPUŠTĚNÍ – LINUX (jen jednou)
+1. Rozbalte složku kamkoli, např. do Dokumentů.
+2. Otevřete v ní terminál a napište:
+       bash spustit.sh
+3. Zadejte heslo, pokud se na něj počítač zeptá. Instalace trvá asi minutu.
+Od té doby najdete aplikaci v nabídce aplikací jako
+„Převod výsledků z Elevienu“ (terminál už není potřeba).
+
+Aplikace se otevře v prohlížeči jako samostatné okno, ale běží jen na tomto
+počítači – nic se nikam neposílá. Po zavření okna se sama ukončí.
+Když složku po instalaci přesunete, spusťte znovu jednou spustit.bat / spustit.sh.
+
+OTEVŘENÍ V PROHLÍŽEČI RUČNĚ
+Když aplikace běží, můžete ji otevřít v libovolném prohlížeči na adrese
+       http://localhost:8765
+  - Aplikace musí běžet (spusťte ji zástupcem, spustit.bat nebo spustit.sh).
+    Jen server bez automatického okna (Linux, ve složce aplikace):
+       PREVOD_BEZ_OKNA=1 .venv/bin/python web.py
+  - Asi 2,5 minuty po zavření poslední karty s aplikací se server sám vypne.
+    Pak prohlížeč hlásí, že se nemůže připojit – stačí aplikaci spustit znovu.
+  - Adresa funguje jen na tomto počítači, ne z mobilu ani z jiného počítače v síti.
+  - Kdyby port 8765 obsadil jiný program, aplikace použije jiný volný port
+    (na Linuxu ho vypíše v terminálu).
+
+POUŽITÍ
+1. „Výsledky z Elevienu“ – přetáhněte (nebo klikněte a vyberte) export z Elevienu (.xlsx).
+2. „Šablona listiny“ – výsledková listina s přihlášenými (.xlsx).
+   (Můžete přetáhnout oba soubory najednou; když je zaměníte, aplikace je sama prohodí.)
+3. Klikněte na „Převést“ a pak na „Otevřít výsledek“.
+   Výsledek se uloží do složky Stažené (Downloads) jako <název šablony>_vyplneno.xlsx.
+
+ZÁVODY BEZ PŘIHLÁŠEK V GISU (mezinárodní závody, OHC, Grand Prix)
+  1. V GISu u závodu založte kategorie (jedna kategorie = jeden list), např.
+       WAG, TEAM WAG, WAG FINAL VAULT, WAG FINAL BARS, WAG FINAL BEAM, WAG FINAL FLOOR
+     nebo pro páry GP MAG 1st ROUND, GP MAG SEMI-FINAL, GP MAG FINAL (a totéž WAG).
+  2. Ve Startovce stáhněte „Startovní listina (xls)“ – i prázdná je to šablona.
+  3. Převeďte jako obvykle (export z Elevienu = Results → Export Results → .xls).
+  Převod doplní všechny závodníky a družstva z Elevienu a převezme pořadí z Elevienu.
+  Finále se pozná podle slova FINAL/finále a nářadí v názvu kategorie, páry podle kola
+  (1st round / semi-final / final). Muži i ženy můžou být v jednom souboru.
+  Doplňte ručně ev. č., ročník, oddíl a trenéra (jen u přihlášených se převezmou)
+  a zkontrolujte jména, která převod vypíše (příjmení z více slov).
+  U párů jsou jen výsledné známky bez D/E, pokud Elevien nemá zapnuté výsledky jednotlivců.
+
+BARVY VE VÝSLEDKU
+  žlutá          závodník je přihlášený, ale chybí ve výsledcích
+  světle červená závodník / družstvo je ve výsledcích navíc (mimo přihlášky);
+                 v družstvech i člen, který za družstvo závodil, ale není v šabloně
+  červená        číslo nesouhlasí s Elevienem (i o 0,001)
+
+POKROČILÉ NASTAVENÍ (obvykle není potřeba měnit)
+  Přeskok – automaticky (podle víceboje / průměr ve finále) / lepší z pokusů / průměr / první pokus
+  Bodovaní v družstvu – automaticky z Elevienu, nebo ručně počet
+  Označení kategorií – vzor kategorie v názvech listů (výchozí U\d+ = U9, U11…)
+                       (jiné kategorie, např. Extraliga / I. liga, se poznají samy
+                        z nadpisů listů v exportu)
+  List družstev obsahuje – podle čeho se v šabloně pozná list družstev
+Nastavení si aplikace pamatuje.
+
+Původní okno (tkinter, jen Linux) jde stále spustit: .venv/bin/python gui.py
+Převod jde spustit i bez okna:
+  .venv/bin/python convert_results.py -i elevien.xlsx -t sablona.xlsx -o vystup.xlsx

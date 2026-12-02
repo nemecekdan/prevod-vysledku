@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+instalace.log
+*.xlsx
+*.xls
+*.zip

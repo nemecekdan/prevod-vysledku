@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Převod výsledků</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M9 22l5-6 4 4 5-8' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<style>
+  :root {
+    --bg: #f4f5fb;
+    --card: #ffffff;
+    --text: #1d1f2c;
+    --muted: #6b6f85;
+    --line: #e3e5ef;
+    --accent: #4f46e5;
+    --accent-2: #7c3aed;
+    --accent-soft: #eef0ff;
+    --ok: #15803d;
+    --ok-soft: #e8f7ee;
+    --err: #c62828;
+    --err-soft: #fdecec;
+    --warn-soft: #fff6dd;
+    --shadow: 0 1px 2px rgba(20,22,40,.04), 0 8px 28px rgba(20,22,40,.07);
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12131a;
+      --card: #1b1c26;
+      --text: #ececf3;
+      --muted: #9a9db3;
+      --line: #2c2e3c;
+      --accent: #7c74ff;
+      --accent-2: #a78bfa;
+      --accent-soft: #24244a;
+      --ok: #4ade80;
+      --ok-soft: #15281d;
+      --err: #f87171;
+      --err-soft: #2e1717;
+      --warn-soft: #2c2715;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 28px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 "Inter", "Segoe UI", "Ubuntu", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 13px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; box-shadow: 0 6px 18px rgba(79,70,229,.35);
+  }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 22px; margin-bottom: 18px;
+  }
+
+  .drops { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 620px) { .drops { grid-template-columns: 1fr; } }
+
+  .drop {
+    position: relative; border: 2px dashed var(--line); border-radius: 14px;
+    padding: 20px 16px 18px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s, transform .15s;
+    min-height: 168px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    outline: none;
+  }
+  .drop:hover, .drop:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); }
+  .drop.filled { border-style: solid; border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); background: var(--ok-soft); }
+  .drop input { display: none; }
+  .step {
+    position: absolute; top: 10px; left: 12px; font-size: 12px; font-weight: 700;
+    color: var(--muted); letter-spacing: .04em; text-transform: uppercase;
+  }
+  .drop .icon { width: 44px; height: 44px; margin-bottom: 8px; color: var(--accent); }
+  .drop.filled .icon { color: var(--ok); }
+  .drop .title { font-weight: 650; font-size: 15px; }
+  .drop .hint { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .drop .file {
+    margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--ok);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .drop .clear {
+    position: absolute; top: 8px; right: 8px; border: 0; background: transparent; color: var(--muted);
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 18px; line-height: 1; display: none;
+  }
+  .drop.filled .clear { display: block; }
+  .drop .clear:hover { background: rgba(0,0,0,.06); color: var(--text); }
+
+  details.adv { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  details.adv summary {
+    cursor: pointer; color: var(--muted); font-size: 14px; font-weight: 600; list-style: none;
+    display: inline-flex; align-items: center; gap: 6px; user-select: none;
+  }
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv summary::before { content: "›"; display: inline-block; transition: transform .15s; font-size: 18px; line-height: 1; }
+  details.adv[open] summary::before { transform: rotate(90deg); }
+  .grid { display: grid; grid-template-columns: 190px 1fr; gap: 12px 16px; align-items: center; margin-top: 14px; }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; gap: 4px; } .grid label.l { margin-top: 8px; } }
+  .grid label.l { font-size: 14px; color: var(--muted); }
+  select, input[type=text], input[type=number] {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 11px; width: 100%; max-width: 280px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+  .inline input[type=number] { width: 70px; }
+  .inline input[type=number]:disabled { opacity: .45; }
+
+  .actions { display: flex; justify-content: flex-end; margin-top: 20px; }
+  .btn {
+    font: inherit; font-weight: 650; border-radius: 12px; cursor: pointer; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); padding: 10px 16px; display: inline-flex; align-items: center; gap: 8px;
+    transition: background .15s, transform .05s, opacity .15s; text-decoration: none;
+  }
+  .btn:hover { background: var(--accent-soft); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border: 0;
+    padding: 13px 28px; font-size: 16px; box-shadow: 0 6px 18px rgba(79,70,229,.3);
+  }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; box-shadow: none; }
+  .spinner {
+    width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.4);
+    border-top-color: #fff; animation: spin .7s linear infinite; display: none;
+  }
+  .busy .spinner { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #result { display: none; }
+  #result.show { display: block; animation: rise .25s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .status { display: flex; gap: 14px; align-items: flex-start; }
+  .badge { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .ok .badge { background: var(--ok-soft); color: var(--ok); }
+  .err .badge { background: var(--err-soft); color: var(--err); }
+  .status h2 { margin: 0; font-size: 17px; }
+  .status p { margin: 2px 0 0; color: var(--muted); font-size: 14px; word-break: break-word; }
+  .note { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 14px; }
+  .res-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .chip { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  details.log { margin-top: 16px; }
+  details.log summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  pre {
+    margin: 8px 0 0; padding: 12px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    font: 12.5px/1.55 ui-monospace, "JetBrains Mono", "Ubuntu Mono", monospace; white-space: pre-wrap; max-height: 280px; overflow: auto;
+  }
+
+  .legend h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .legend ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .legend li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .sw { width: 22px; height: 16px; border-radius: 5px; border: 1px solid rgba(0,0,0,.15); flex: none; }
+
+  .offline {
+    position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(4px);
+    display: none; place-items: center; text-align: center; padding: 20px; z-index: 10;
+  }
+  .offline.show { display: grid; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-6 4 4 7-9"/><path d="M15 6h5v5"/></svg>
+    </div>
+    <div>
+      <h1>Převod výsledků z Elevienu</h1>
+      <p>Vyplní výsledkovou listinu podle exportu z Elevienu a zkontroluje známky.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="drops">
+      <div class="drop" id="drop-input" tabindex="0" role="button">
+        <span class="step">Krok 1</span>
+        <button class="clear" title="Odebrat" type="button">×</button>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 17l2.5-3.5 2 2 2.5-4"/></svg>
+        <div class="title">Výsledky z Elevienu</div>
+        <div class="hint">Přetáhněte sem export (.xlsx) nebo klikněte</div>
+        <div class="file"></div>
+        <input type="file" accept=".xlsx">
+      </div>
+      <div class="drop" id="drop-template" tabindex="0" role="button">
+        <span class="step">Krok 2</span>
+        <button class="clear" title="Odebrat" type="button">×</button>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12h8M8 15.5h8M8 19h5"/></svg>
+        <div class="title">Šablona listiny</div>
+        <div class="hint">Výsledková listina s přihlášenými (.xlsx)</div>
+        <div class="file"></div>
+        <input type="file" accept=".xlsx">
+      </div>
+    </div>
+
+    <details class="adv" id="adv">
+      <summary>Pokročilé nastavení</summary>
+      <div class="grid">
+        <label class="l" for="vault">Přeskok</label>
+        <select id="vault">
+          <option value="auto">Automaticky (podle dat)</option>
+          <option value="best">Lepší z pokusů</option>
+          <option value="avg">Průměr pokusů</option>
+          <option value="first">První pokus</option>
+        </select>
+
+        <label class="l">Bodovaní v družstvu</label>
+        <div class="inline">
+          <label class="inline"><input type="checkbox" id="team_auto" checked> automaticky z Elevienu</label>
+          <span class="inline"><input type="number" id="team_count" min="1" max="10" value="3"> nejlepších známek na nářadí</span>
+        </div>
+
+        <label class="l" for="category_regex">Označení kategorií</label>
+        <input type="text" id="category_regex" value="U\d+" spellcheck="false">
+
+        <label class="l" for="team_keyword">List družstev obsahuje</label>
+        <input type="text" id="team_keyword" value="druzstv" spellcheck="false">
+      </div>
+    </details>
+
+    <div class="actions">
+      <button class="btn primary" id="run" disabled>
+        <span class="spinner"></span><span class="label">Převést</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="card" id="result" aria-live="polite"></section>
+
+  <section class="card legend">
+    <h3>Co znamenají barvy ve výsledku</h3>
+    <ul>
+      <li><span class="sw" style="background:#FFF2CC"></span>závodník je přihlášený, ale chybí ve výsledcích</li>
+      <li><span class="sw" style="background:#FFC7CE"></span>závodník / družstvo je ve výsledcích navíc (mimo přihlášky)</li>
+      <li><span class="sw" style="background:#FF9999"></span>číslo nesouhlasí s Elevienem (i o 0,001)</li>
+    </ul>
+  </section>
+</div>
+
+<div class="offline" id="offline">
+  <div>
+    <h2>Aplikace byla ukončena</h2>
+    <p style="color:var(--muted)">Spusťte ji znovu – v nabídce aplikací / nabídce Start jako „Převod výsledků z Elevienu“.</p>
+  </div>
+</div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const files = { input: null, template: null };
+const ICON_OK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_ERR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function setupDrop(id, key) {
+  const el = document.getElementById(id), input = $("input", el);
+  const set = f => {
+    files[key] = f || null;
+    el.classList.toggle("filled", !!f);
+    $(".file", el).textContent = f ? f.name : "";
+    $(".file", el).title = f ? f.name : "";
+    input.value = "";
+    update();
+  };
+  el._set = set;
+  el.addEventListener("click", e => { if (!e.target.closest(".clear")) input.click(); });
+  el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  $(".clear", el).addEventListener("click", e => { e.stopPropagation(); set(null); });
+  input.addEventListener("change", () => input.files[0] && set(input.files[0]));
+  ["dragenter", "dragover"].forEach(t => el.addEventListener(t, e => { e.preventDefault(); el.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => el.addEventListener(t, () => el.classList.remove("over")));
+  el.addEventListener("drop", e => {
+    e.preventDefault();
+    const list = [...e.dataTransfer.files];
+    if (list.length >= 2) {           // přetaženy oba soubory najednou
+      document.getElementById("drop-input")._set(list[0]);
+      document.getElementById("drop-template")._set(list[1]);
+    } else if (list[0]) set(list[0]);
+  });
+}
+setupDrop("drop-input", "input");
+setupDrop("drop-template", "template");
+// přetažení mimo dlaždice neotevře soubor v prohlížeči
+["dragover", "drop"].forEach(t => window.addEventListener(t, e => e.preventDefault()));
+
+const teamAuto = $("#team_auto"), teamCount = $("#team_count");
+const syncTeam = () => teamCount.disabled = teamAuto.checked;
+teamAuto.addEventListener("change", syncTeam);
+
+function update() { $("#run").disabled = !(files.input && files.template); }
+
+const readB64 = f => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(",")[1]);
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(f);
+});
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  return r.json();
+}
+
+// nastavení z minula
+api("/api/config").then(c => {
+  if (c.vault) $("#vault").value = c.vault;
+  if ("team_auto" in c) teamAuto.checked = !!c.team_auto;
+  if (c.team_count) teamCount.value = c.team_count;
+  if (c.category_regex) $("#category_regex").value = c.category_regex;
+  if (c.team_keyword) $("#team_keyword").value = c.team_keyword;
+  syncTeam();
+}).catch(() => {});
+syncTeam();
+
+function categories(log) {
+  const m = log.match(/Nalezené kategorie ve vstupu: (.*)/);
+  return m ? m[1].split(",").map(s => s.trim()).filter(Boolean) : [];
+}
+
+function showResult(res) {
+  const box = $("#result");
+  box.className = "card show " + (res.ok ? "ok" : "err");
+  let html;
+  if (res.ok) {
+    const cats = categories(res.log);
+    html = `
+      <div class="status"><div class="badge">${ICON_OK}</div>
+        <div><h2>Hotovo, listina je vyplněná</h2>
+        <p>Uloženo jako <b>${esc(res.filename)}</b> do složky ${esc(res.folder)}</p></div></div>
+      ${(res.notes || []).map(n => `<div class="note">${esc(n)}</div>`).join("")}
+      ${cats.length ? `<div class="chips">${cats.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}
+      <div class="res-actions">
+        <button class="btn primary" id="open-file">Otevřít výsledek</button>
+        <button class="btn" id="open-folder">Otevřít složku</button>
+        <a class="btn" href="/api/download?t=${res.token}">Stáhnout jinam…</a>
+      </div>`;
+  } else {
+    html = `
+      <div class="status"><div class="badge">${ICON_ERR}</div>
+        <div><h2>Převod se nepodařil</h2><p>${esc(res.error)}</p></div></div>`;
+  }
+  if (res.log) html += `<details class="log"><summary>Podrobnosti převodu</summary><pre>${esc(res.log)}</pre></details>`;
+  box.innerHTML = html;
+  if (res.ok) {
+    $("#open-file").onclick = () => api("/api/open", { token: res.token });
+    $("#open-folder").onclick = () => api("/api/folder", { token: res.token });
+  }
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+$("#run").addEventListener("click", async () => {
+  const btn = $("#run");
+  btn.disabled = true; btn.classList.add("busy"); $(".label", btn).textContent = "Převádím…";
+  try {
+    const payload = {
+      input: { name: files.input.name, data: await readB64(files.input) },
+      template: { name: files.template.name, data: await readB64(files.template) },
+      options: {
+        vault: $("#vault").value,
+        team_auto: teamAuto.checked,
+        team_count: +teamCount.value || 3,
+        category_regex: $("#category_regex").value,
+        team_keyword: $("#team_keyword").value,
+      },
+    };
+    const res = await api("/api/convert", payload);
+    if (res.ok && res.swapped) {        // ukázat soubory na správných místech
+      const a = files.input, b = files.template;
+      document.getElementById("drop-input")._set(b);
+      document.getElementById("drop-template")._set(a);
+    }
+    showResult(res);
+  } catch (e) {
+    showResult({ ok: false, error: "Spojení s aplikací se přerušilo. Spusťte ji prosím znovu." });
+  } finally {
+    btn.classList.remove("busy"); $(".label", btn).textContent = "Převést"; update();
+  }
+});
+
+// udržování spojení – server se po zavření okna sám vypne
+let fails = 0;
+setInterval(() => fetch("/api/ping").then(() => { fails = 0; $("#offline").classList.remove("show"); })
+  .catch(() => { if (++fails >= 2) $("#offline").classList.add("show"); }), 10000);
+fetch("/api/ping").catch(() => {});
+</script>
+</body>
+</html>
