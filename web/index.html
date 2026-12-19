@@ -152,6 +152,16 @@
   .res-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   .chip { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+  .stat { border-radius: 12px; padding: 10px 14px; background: var(--ok-soft); }
+  .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .stat.bad { background: var(--err-soft); } .stat.check { background: var(--warn-soft); }
+  table.issues { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  table.issues td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  table.issues td:first-child { width: 1.5em; }
+  table.issues .sheet { color: var(--muted); font-size: 12px; }
+  .loading { font-size: 13px; color: var(--muted); margin-top: 10px; }
   details.log { margin-top: 16px; }
   details.log summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   pre {
@@ -199,7 +209,7 @@
         <button class="clear" title="Odebrat" type="button">×</button>
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12h8M8 15.5h8M8 19h5"/></svg>
         <div class="title">Šablona listiny</div>
-        <div class="hint">Výsledková listina s přihlášenými (.xlsx)</div>
+        <div class="hint">Startovní listina z GIS (Startovka → Startovní listina xls)</div>
         <div class="file"></div>
         <input type="file" accept=".xlsx">
       </div>
@@ -231,6 +241,7 @@
     </details>
 
     <div class="actions">
+      <span class="loading" id="engine"></span>
       <button class="btn primary" id="run" disabled>
         <span class="spinner"></span><span class="label">Převést</span>
       </button>
@@ -256,7 +267,11 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js" defer></script>
 <script>
+// Lokální aplikace (web.py) převádí na serveru; zveřejněná stránka (GitHub Pages) přímo v prohlížeči
+// přes Pyodide – soubory nikam neodcházejí.
+const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.port === "8765";
 const $ = (s, el = document) => el.querySelector(s);
 const files = { input: null, template: null };
 const ICON_OK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -314,8 +329,89 @@ async function api(path, body) {
   return r.json();
 }
 
+const PY_CONVERT = `
+import base64, io, traceback, openpyxl, convert_results as cr
+from contextlib import redirect_stdout
+
+def looks_like_elevien(path):
+    try:
+        return sum(1 for n in openpyxl.load_workbook(path, read_only=True).sheetnames if cr.classify_sheet(n)) >= 3
+    except Exception:
+        return None
+
+def run(p):
+    o = p["options"]
+    inp, tpl, notes, swapped = "/tmp/in.xlsx", "/tmp/tpl.xlsx", [], False
+    open(inp, "wb").write(base64.b64decode(p["input"]["data"]))
+    open(tpl, "wb").write(base64.b64decode(p["template"]["data"]))
+    if looks_like_elevien(inp) is False and looks_like_elevien(tpl):
+        inp, tpl, swapped = tpl, inp, True
+        notes.append("Soubory byly zaměněné – automaticky jsem je prohodil.")
+    tpl_name = p["input" if swapped else "template"]["name"]
+    out = "/tmp/out.xlsx"
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            report = cr.process_excel(inp, tpl, out, vault_mode=o["vault"],
+                                      team_count=None if o["team_auto"] else max(1, min(10, int(o["team_count"]))),
+                                      category_regex=o["category_regex"].strip() or r"U\\d+",
+                                      team_keyword=o["team_keyword"].strip() or "druzstv")
+    except SystemExit as e:
+        return {"ok": False, "error": str(e), "log": buf.getvalue()}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}", "log": buf.getvalue() + traceback.format_exc()}
+    stem = tpl_name.rsplit(".", 1)[0]
+    return {"ok": True, "swapped": swapped, "notes": notes, "log": buf.getvalue(), "report": report,
+            "filename": f"{stem}_vyplneno.xlsx", "data": base64.b64encode(open(out, "rb").read()).decode()}
+`;
+
+let pyReady = null;
+function loadPython() {
+  if (!pyReady) pyReady = (async () => {
+    $("#engine").textContent = "Načítám převodník (poprvé to trvá asi 20 s)…";
+    while (!window.loadPyodide) await new Promise(r => setTimeout(r, 100));
+    const py = await loadPyodide();
+    await py.loadPackage(["pandas", "micropip"]);
+    await py.pyimport("micropip").install("openpyxl");
+    const code = await (await fetch("convert_results.py", { cache: "no-cache" })).text();
+    py.FS.writeFile("/home/pyodide/convert_results.py", code);
+    py.runPython(PY_CONVERT);
+    $("#engine").textContent = "";
+    return py;
+  })().catch(e => { pyReady = null; $("#engine").textContent = "Převodník se nepodařilo načíst: " + e.message; throw e; });
+  return pyReady;
+}
+
+async function convertFiles(payload) {
+  if (LOCAL) return api("/api/convert", payload);
+  const py = await loadPython();
+  const res = py.globals.get("run")(py.toPy(payload)).toJs({ dict_converter: Object.fromEntries });
+  if (res.ok) {
+    const bytes = Uint8Array.from(atob(res.data), c => c.charCodeAt(0));
+    res.url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  }
+  return res;
+}
+
+function reportHtml(report) {
+  if (!report) return "";
+  const n = { ok: 0, neprevedeno: 0, zkontrolovat: 0 };
+  report.forEach(r => n[r.stav]++);
+  const issues = report.filter(r => r.stav !== "ok")
+    .sort((a, b) => (a.stav === "neprevedeno" ? 0 : 1) - (b.stav === "neprevedeno" ? 0 : 1));
+  return `
+    <div class="stats">
+      <div class="stat"><b>${n.ok}</b><span>převedeno bez problému</span></div>
+      <div class="stat bad"><b>${n.neprevedeno}</b><span>nepřevedeno</span></div>
+      <div class="stat check"><b>${n.zkontrolovat}</b><span>ke kontrole</span></div>
+    </div>
+    ${issues.length ? `<table class="issues">${issues.map(r => `<tr>
+      <td title="${r.stav === "neprevedeno" ? "nepřevedeno" : "zkontrolovat"}">${r.stav === "neprevedeno" ? "✗" : "?"}</td>
+      <td><b>${esc(r.jmeno)}</b><div class="sheet">${esc(r.list)}</div></td><td>${esc(r.duvod)}</td></tr>`).join("")}</table>` : ""}`;
+}
+
 // nastavení z minula
-api("/api/config").then(c => {
+if (LOCAL) api("/api/config").then(c => {
   if (c.vault) $("#vault").value = c.vault;
   if ("team_auto" in c) teamAuto.checked = !!c.team_auto;
   if (c.team_count) teamCount.value = c.team_count;
@@ -339,13 +435,15 @@ function showResult(res) {
     html = `
       <div class="status"><div class="badge">${ICON_OK}</div>
         <div><h2>Hotovo, listina je vyplněná</h2>
-        <p>Uloženo jako <b>${esc(res.filename)}</b> do složky ${esc(res.folder)}</p></div></div>
+        <p>${LOCAL ? `Uloženo jako <b>${esc(res.filename)}</b> do složky ${esc(res.folder)}` : `Soubor <b>${esc(res.filename)}</b>`}</p></div></div>
       ${(res.notes || []).map(n => `<div class="note">${esc(n)}</div>`).join("")}
       ${cats.length ? `<div class="chips">${cats.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}
-      <div class="res-actions">
+      ${reportHtml(res.report)}
+      <div class="res-actions">${LOCAL ? `
         <button class="btn primary" id="open-file">Otevřít výsledek</button>
         <button class="btn" id="open-folder">Otevřít složku</button>
-        <a class="btn" href="/api/download?t=${res.token}">Stáhnout jinam…</a>
+        <a class="btn" href="/api/download?t=${res.token}">Stáhnout jinam…</a>` : `
+        <a class="btn primary" href="${res.url}" download="${esc(res.filename)}">Stáhnout výsledek</a>`}
       </div>`;
   } else {
     html = `
@@ -354,7 +452,7 @@ function showResult(res) {
   }
   if (res.log) html += `<details class="log"><summary>Podrobnosti převodu</summary><pre>${esc(res.log)}</pre></details>`;
   box.innerHTML = html;
-  if (res.ok) {
+  if (res.ok && LOCAL) {
     $("#open-file").onclick = () => api("/api/open", { token: res.token });
     $("#open-folder").onclick = () => api("/api/folder", { token: res.token });
   }
@@ -376,7 +474,7 @@ $("#run").addEventListener("click", async () => {
         team_keyword: $("#team_keyword").value,
       },
     };
-    const res = await api("/api/convert", payload);
+    const res = await convertFiles(payload);
     if (res.ok && res.swapped) {        // ukázat soubory na správných místech
       const a = files.input, b = files.template;
       document.getElementById("drop-input")._set(b);
@@ -384,7 +482,8 @@ $("#run").addEventListener("click", async () => {
     }
     showResult(res);
   } catch (e) {
-    showResult({ ok: false, error: "Spojení s aplikací se přerušilo. Spusťte ji prosím znovu." });
+    showResult({ ok: false, error: LOCAL ? "Spojení s aplikací se přerušilo. Spusťte ji prosím znovu."
+                                         : "Převod se nepodařil: " + (e.message || e) });
   } finally {
     btn.classList.remove("busy"); $(".label", btn).textContent = "Převést"; update();
   }
@@ -392,9 +491,10 @@ $("#run").addEventListener("click", async () => {
 
 // udržování spojení – server se po zavření okna sám vypne
 let fails = 0;
-setInterval(() => fetch("/api/ping").then(() => { fails = 0; $("#offline").classList.remove("show"); })
+if (!LOCAL) loadPython().catch(() => {});      // převodník se načítá, než uživatel vybere soubory
+else setInterval(() => fetch("/api/ping").then(() => { fails = 0; $("#offline").classList.remove("show"); })
   .catch(() => { if (++fails >= 2) $("#offline").classList.add("show"); }), 10000);
-fetch("/api/ping").catch(() => {});
+if (LOCAL) fetch("/api/ping").catch(() => {});
 </script>
 </body>
 </html>

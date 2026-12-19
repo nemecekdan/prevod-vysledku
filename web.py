@@ -187,7 +187,7 @@ def convert(payload):
 
         buf = io.StringIO()
         with convert_lock, redirect_stdout(buf):
-            cr.process_excel(str(inp), str(tpl), str(out), vault_mode=vault,
+            report = cr.process_excel(str(inp), str(tpl), str(out), vault_mode=vault,
                              team_count=None if team_auto else team_count_val,
                              category_regex=regex, team_keyword=team_kw)
         log = buf.getvalue()
@@ -199,7 +199,7 @@ def convert(payload):
         token = uuid.uuid4().hex
         results[token] = out
         return {"ok": True, "token": token, "filename": out.name, "folder": str(out_dir),
-                "path": str(out), "swapped": swapped, "notes": notes, "log": log}
+                "path": str(out), "swapped": swapped, "notes": notes, "log": log, "report": report}
     except SystemExit as e:
         return {"ok": False, "error": str(e), "log": ""}
     except PermissionError:

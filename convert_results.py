@@ -266,6 +266,7 @@ def final_apparatus_of(sheet_name, discipline):
     return best[0] if best else None
 
 
+REPORT = []   # souhrn převodu: {"list", "jmeno", "stav": ok|neprevedeno|zkontrolovat, "duvod"}
 NAMES_TO_CHECK = set()   # jména doplněná z Elevienu, kde nejde spolehlivě poznat příjmení
 NAME_PARTICLES = {"van", "von", "de", "du", "der", "den", "da", "di", "del", "della", "le", "la", "dos", "das", "ten", "ter"}
 
@@ -770,6 +771,8 @@ def add_unregistered_members(blk, member_keys, src_team, sheet_title):
         team = blk["header_vals"][NAME_COL - 1]
         if slot is None:
             print(f"  ! {sheet_title}: v družstvu '{team}' není volné místo pro {m['name']} – nedoplněno")
+            REPORT.append({"list": sheet_title, "jmeno": gis_name(m["name"]), "stav": "neprevedeno",
+                           "duvod": f"v družstvu '{team}' není v šabloně volné místo"})
             continue
         slot["vals"] = list(slot["vals"])
         slot["vals"][1] = slot["vals"][2] = None
@@ -863,6 +866,7 @@ def process_team_sheet(ws, athletes, source_teams, team_count, meta_by_key=None)
     use_count = max(1, min(team_count, n_members))
 
     for b_idx, blk in enumerate(blocks):
+        blk_report = []
         base_r = first_row + b_idx * block_size
         sum_r = base_r + block_size - 1
 
@@ -914,6 +918,16 @@ def process_team_sheet(ws, athletes, source_teams, team_count, meta_by_key=None)
 
             ws.cell(curr_r, TOTAL_COL).value = total_formula(curr_r)
             style_score_cells(ws, curr_r)
+            if not is_empty_slot:
+                reasons = []
+                if not ath:
+                    reasons.append("přihlášen v GIS, ale v Elevienu nemá výsledky")
+                if mr.get("extra") or blk["is_extra_team"]:
+                    reasons.append("není v přihláškách GIS (chybí ev. č.)")
+                if ath and not all(i["ok"] for i in ath["apparatus"].values()):
+                    reasons.append("D + E − pen nesedí se známkou")
+                blk_report.append({"list": ws.title, "jmeno": str(m_name), "duvod": reasons,
+                                   "stav": "neprevedeno" if not ath else "zkontrolovat" if reasons else "ok"})
             if mr.get("extra"):
                 for c in range(1, TOTAL_COL + 1):
                     if ws.cell(curr_r, c).fill.fill_type is None:
@@ -939,6 +953,13 @@ def process_team_sheet(ws, athletes, source_teams, team_count, meta_by_key=None)
             team_mismatch = True
         elif src_team is not None and src_team["final_score"] is not None:
             team_mismatch = not same(blk["calc_team_total"], src_team["final_score"])
+
+        for r in blk_report:
+            if team_mismatch and r["stav"] != "neprevedeno":
+                r["stav"] = "zkontrolovat"
+                r["duvod"].append(f"součet družstva '{blk['header_vals'][NAME_COL - 1]}' nesedí s Elevienem")
+            r["duvod"] = "; ".join(r["duvod"])
+        REPORT.extend(blk_report)
 
         if blk["is_extra_team"]:
             for offset in range(block_size):
@@ -1194,6 +1215,22 @@ def process_individual_sheet(ws, cat_data, cat_team_data, empty_template=False):
 
     last_data_row = first_row - 1 + len(rows_to_process)
 
+    for rd in rows_to_process:
+        reasons = []
+        if not rd["in_input"]:
+            stav, reasons = "neprevedeno", ["přihlášen v GIS, ale v Elevienu nemá výsledky"]
+        else:
+            if not rd["in_team"]:
+                reasons.append("není v přihláškách GIS (chybí ev. č.)")
+            if rd["app_mismatches"]:
+                reasons.append("D + E − pen nesedí se známkou: " + ", ".join(sorted(rd["app_mismatches"])))
+            if rd.get("total_mismatch"):
+                reasons.append("celkem nesedí se součtem nářadí")
+            if not rd["in_team"] and str(rd["meta"][2]) in {gis_name(n) for n in NAMES_TO_CHECK}:
+                reasons.append("víceslovné jméno – zkontrolujte pořadí příjmení a jména")
+            stav = "zkontrolovat" if reasons else "ok"
+        REPORT.append({"list": ws.title, "jmeno": str(rd["meta"][2] or ""), "stav": stav, "duvod": "; ".join(reasons)})
+
     any_notes = any(rd["notes"] for rd in rows_to_process)
     if any_notes:
         ws.cell(row=first_row - 1, column=TOTAL_COL + 1, value=NOTE_LABEL)._style = copy(
@@ -1413,6 +1450,10 @@ def process_discipline(xls, titles, wb, in_sheets, tpl_sheets, pair_lists, vault
 
     for cat, m in mapping.items():
         if not m["ind"]:
+            if not m["team"]:
+                for v in data.get(cat, {}).values():
+                    REPORT.append({"list": cat, "jmeno": gis_name(v.get("original_name", "")), "stav": "neprevedeno",
+                                   "duvod": f"kategorie '{cat}' nemá v šabloně GIS list"})
             continue
         cat_data = data.get(cat, {})
         ind_ws = wb[m["ind"]]
@@ -1489,6 +1530,7 @@ def process_excel(input_path, target_path, output_path, vault_mode="auto",
     xls = pd.ExcelFile(input_path)
     titles = read_sheet_titles(input_path)
     wb = openpyxl.load_workbook(target_path)
+    REPORT.clear()
 
     in_by_disc, other = {"MAG": [], "WAG": []}, []
     for sh in xls.sheet_names:
@@ -1524,7 +1566,13 @@ def process_excel(input_path, target_path, output_path, vault_mode="auto",
               + ", ".join(check))
     NAMES_TO_CHECK.clear()
     wb.save(output_path)
+    n = Counter(r["stav"] for r in REPORT)
+    print(f"Souhrn: {n['ok']} bez problému, {n['neprevedeno']} nepřevedeno, {n['zkontrolovat']} ke kontrole")
+    for r in REPORT:
+        if r["stav"] != "ok":
+            print(f"  {'✗' if r['stav'] == 'neprevedeno' else '?'} {r['list']}: {r['jmeno']} – {r['duvod']}")
     print(f"Hotovo! Výsledný soubor uložen do: {output_path}")
+    return list(REPORT)
 
 
 def main():
