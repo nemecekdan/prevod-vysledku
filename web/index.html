@@ -370,10 +370,11 @@ function loadPython() {
   if (!pyReady) pyReady = (async () => {
     $("#engine").textContent = "Načítám převodník (poprvé to trvá asi 20 s)…";
     while (!window.loadPyodide) await new Promise(r => setTimeout(r, 100));
-    const py = await loadPyodide();
-    await py.loadPackage(["pandas", "micropip"]);
-    await py.pyimport("micropip").install("openpyxl");
-    const code = await (await fetch("convert_results.py", { cache: "no-cache" })).text();
+    const [py, code] = await Promise.all([
+      loadPyodide(), fetch("convert_results.py", { cache: "no-cache" }).then(r => r.text())]);
+    // openpyxl přibalený ke stránce (bez micropip a PyPI); pandas převodník nepotřebuje
+    await py.loadPackage(["openpyxl-3.1.5-py2.py3-none-any.whl", "et_xmlfile-2.0.0-py3-none-any.whl"]
+      .map(f => new URL(f, location.href).href));
     py.FS.writeFile("/home/pyodide/convert_results.py", code);
     py.runPython(PY_CONVERT);
     $("#engine").textContent = "";

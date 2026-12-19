@@ -9,4 +9,4 @@ do tabulky elektronických výsledků pro GIS ČGF (gis.gymfed.cz).
   i příkazová řádka (`convert_results.py`)
 
 Instalace a použití: [NAVOD.txt](NAVOD.txt). Spuštění: `spustit.bat` (Windows) /
-`bash spustit.sh` (Linux). Potřebuje Python 3 + `pandas`, `openpyxl`.
+`bash spustit.sh` (Linux). Potřebuje Python 3 + `openpyxl`.

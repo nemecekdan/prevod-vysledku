@@ -47,7 +47,6 @@ import re
 import unicodedata
 from collections import Counter
 from copy import copy
-import pandas as pd
 import openpyxl
 from openpyxl.styles import PatternFill, Font
 from openpyxl.utils import get_column_letter
@@ -175,8 +174,68 @@ def normalize_club(name: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+# ------------------------------------------------------------------------------
+# Čtení exportu z Elevienu (dřív pandas.read_excel(header=1); bez pandas se web načte o polovinu rychleji)
+# ------------------------------------------------------------------------------
+
+NA_STRINGS = {"", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND", "1.#QNAN",
+              "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null"}   # jako pandas: prázdná buňka
+
+
+def isna(v):
+    return v is None or (isinstance(v, float) and math.isnan(v))
+
+
+def _cell(v):
+    if isinstance(v, str) and v in NA_STRINGS:
+        return None
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
+class Sheet:
+    """List exportu: 1. neprázdný řádek je nadpis, 2. záhlaví (sloupce), dál data jako slovníky."""
+
+    def __init__(self, rows):
+        hdr = rows[0] if rows else []
+        width = max((len(r) for r in rows), default=0)
+        self.columns, seen = [], Counter()
+        for i in range(width):
+            c = hdr[i] if i < len(hdr) and hdr[i] is not None else f"Unnamed: {i}"
+            self.columns.append(f"{c}.{seen[c]}" if seen[c] else c)   # duplicitní záhlaví jako pandas
+            seen[c] += 1
+        self.rows = [dict(zip(self.columns, r)) for r in rows[1:]]
+
+    def iterrows(self):
+        return enumerate(self.rows)
+
+
+class ExcelBook:
+    """Export z Elevienu načtený jednou celý (hodnoty, ne vzorce)."""
+
+    def __init__(self, path):
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        self.sheet_names = wb.sheetnames
+        self._rows = {}
+        for ws in wb.worksheets:
+            rows = []
+            for r in ws.iter_rows(values_only=True):
+                r = [_cell(v) for v in r]
+                while r and r[-1] is None:
+                    r.pop()
+                if r:                    # prázdné řádky se přeskakují (jako pandas)
+                    rows.append(r)
+            self._rows[ws.title] = rows
+        wb.close()
+
+    def read(self, sheet, nrows=None):
+        rows = self._rows[sheet][1:]
+        return Sheet(rows if nrows is None else rows[:nrows + 1])
+
+
 def parse_float(val):
-    if val is None or (isinstance(val, float) and pd.isna(val)):
+    if val is None or (isinstance(val, float) and isna(val)):
         return None
     if isinstance(val, (int, float)):
         return float(val)
@@ -205,14 +264,14 @@ def same(a, b) -> bool:
 
 
 def is_dns_dnf(val) -> bool:
-    if val is None or (isinstance(val, float) and pd.isna(val)):
+    if val is None or (isinstance(val, float) and isna(val)):
         return False
     return str(val).strip().strip("[]").upper() in {"DNS", "DNF", "DSQ"}
 
 
 def get_name_key(name):
     """Seřazená n-tice slov (jednotlivci) – párování příjmení/jméno v libovolném pořadí."""
-    if not name or pd.isna(name):
+    if not name or isna(name):
         return ()
     return tuple(sorted(str(name).replace("\xa0", " ").strip().lower().split()))
 
@@ -560,7 +619,7 @@ def load_category_scores(xls, group, vault_mode="best"):
         sheet_name = group["apparatus"].get(key)
         if not sheet_name:
             continue
-        df = pd.read_excel(xls, sheet_name=sheet_name, header=1)
+        df = xls.read(sheet_name)
         cols = {str(c).strip(): c for c in df.columns}
         name_col = find_col(cols, COL_NAME, "Gymnast", "Jméno")
         if not name_col:
@@ -570,7 +629,7 @@ def load_category_scores(xls, group, vault_mode="best"):
 
         for _, row in df.iterrows():
             raw_name = row.get(name_col)
-            if pd.isna(raw_name) or not str(raw_name).strip():
+            if isna(raw_name) or not str(raw_name).strip():
                 continue
             raw_name = re.sub(r"\s+", " ", str(raw_name).replace("\xa0", " ")).strip()
             nkey = normalize_name_key(raw_name)
@@ -610,14 +669,14 @@ def load_category_scores(xls, group, vault_mode="best"):
             }
 
     if group.get("aa"):
-        df_aa = pd.read_excel(xls, sheet_name=group["aa"], header=1)
+        df_aa = xls.read(group["aa"])
         aa_cols = {str(c).strip(): c for c in df_aa.columns}
         aa_name_col = find_col(aa_cols, COL_NAME, "Gymnast", "Jméno")
         aa_tot_col = find_col(aa_cols, COL_FINAL, "Total", "Score", "All around")
         if aa_name_col and aa_tot_col:
             for _, row in df_aa.iterrows():
                 raw_name = row.get(aa_name_col)
-                if pd.isna(raw_name):
+                if isna(raw_name):
                     continue
                 nkey = normalize_name_key(str(raw_name))
                 val = parse_float(row.get(aa_tot_col))
@@ -629,7 +688,7 @@ def load_category_scores(xls, group, vault_mode="best"):
 
 def load_source_teams(xls, sheet_name):
     """Výsledky družstev z Elevienu."""
-    df = pd.read_excel(xls, sheet_name=sheet_name, header=1)
+    df = xls.read(sheet_name)
     cols = {str(c).strip(): c for c in df.columns}
     c_team, c_member = find_col(cols, TEAM_COL_TEAM), find_col(cols, TEAM_COL_MEMBER)
     c_final, c_rank = find_col(cols, TEAM_COL_FINAL), find_col(cols, TEAM_COL_RANK)
@@ -638,7 +697,7 @@ def load_source_teams(xls, sheet_name):
     for _, row in df.iterrows():
         team_name = row.get(c_team) if c_team else None
         member_name = row.get(c_member) if c_member else None
-        if pd.notna(team_name) and str(team_name).strip():
+        if not isna(team_name) and str(team_name).strip():
             if current:
                 teams.append(current)
             current = {
@@ -647,7 +706,7 @@ def load_source_teams(xls, sheet_name):
                 "final_score": parse_float(row.get(c_final)) if c_final else None,
                 "members": [],
             }
-        elif current is not None and pd.notna(member_name) and str(member_name).strip():
+        elif current is not None and not isna(member_name) and str(member_name).strip():
             m_clean = re.sub(r"\s+", " ", str(member_name).replace("\xa0", " ")).strip()
             current["members"].append({"name": m_clean, "key": normalize_name_key(m_clean)})
     if current:
@@ -658,7 +717,7 @@ def load_source_teams(xls, sheet_name):
 def detect_team_count(xls, sheet_name, default=3):
     """Kolik nejlepších známek na nářadí se v družstvu počítá – zjistí se z Elevienu
     (nebodované známky jsou v hranatých závorkách)."""
-    df = pd.read_excel(xls, sheet_name=sheet_name, header=1)
+    df = xls.read(sheet_name)
     cols = {str(c).strip(): c for c in df.columns}
     c_team, c_member = find_col(cols, TEAM_COL_TEAM), find_col(cols, TEAM_COL_MEMBER)
     if not c_team or not c_member:
@@ -668,14 +727,14 @@ def detect_team_count(xls, sheet_name, default=3):
     per_team_max = []
     cur = Counter()
     for _, row in df.iterrows():
-        if pd.notna(row.get(c_team)):
+        if not isna(row.get(c_team)):
             if cur:
                 per_team_max.append(max(cur.values()))
             cur = Counter()
-        elif pd.notna(row.get(c_member)):
+        elif not isna(row.get(c_member)):
             for i, c in enumerate(score_cols):
                 v = row.get(c)
-                if pd.notna(v) and not str(v).strip().startswith("["):
+                if not isna(v) and not str(v).strip().startswith("["):
                     cur[i] += 1
     if cur:
         per_team_max.append(max(cur.values()))
@@ -1005,7 +1064,9 @@ def parse_team_data(wb, mapping):
 def detect_sheet_vault_mode(df):
     """Automaticky určí režim přeskoku (avg / best / first) podle známek v listu."""
     avg_count = best_count = first_count = 0
-    for _, r in df.dropna(subset=[COL_NAME]).iterrows():
+    for _, r in df.iterrows():
+        if isna(r.get(COL_NAME)):
+            continue
         fs = safe_float(r.get(COL_FINAL, 0))
         f1 = safe_float(r.get(COL_FINAL + ATTEMPT_SUFFIX.format(n=1), 0))
         f2 = safe_float(r.get(COL_FINAL + ATTEMPT_SUFFIX.format(n=2), 0))
@@ -1033,7 +1094,7 @@ def read_aa_scores(xls, sheet):
     out = {}
     if not sheet:
         return out
-    df = pd.read_excel(xls, sheet_name=sheet, header=1)
+    df = xls.read(sheet)
     app_cols = {}
     for c in df.columns:
         cl = str(c).lower()
@@ -1043,7 +1104,7 @@ def read_aa_scores(xls, sheet):
                     app_cols[key] = c
     for _, row in df.iterrows():
         name = row.get(COL_NAME)
-        if pd.isna(name):
+        if isna(name):
             continue
         out[get_name_key(name)] = {
             "total": round(safe_float(row.get(COL_FINAL, 0)), 3),
@@ -1062,7 +1123,7 @@ def parse_input_results(xls, groups, vault_mode_setting="auto"):
         parsed[cat] = {}
         aa = read_aa_scores(xls, group.get("aa"))
         for app, sheet in group["apparatus"].items():
-            df = pd.read_excel(xls, sheet_name=sheet, header=1)
+            df = xls.read(sheet)
             two_attempts = app == "vault" and has_attempt_cols(df)
             v_mode = vault_mode_setting
             if two_attempts:
@@ -1076,14 +1137,14 @@ def parse_input_results(xls, groups, vault_mode_setting="auto"):
 
             for _, row in df.iterrows():
                 name = row.get(COL_NAME)
-                if pd.isna(name):
+                if isna(name):
                     continue
                 n_key = get_name_key(name)
                 if n_key not in parsed[cat]:
                     parsed[cat][n_key] = {"original_name": str(name).strip(), "notes": []}
                     for fld, col in (("country", COL_COUNTRY), ("club", COL_CLUB)):
                         v = row.get(col)
-                        parsed[cat][n_key][fld] = None if pd.isna(v) else str(v).strip()
+                        parsed[cat][n_key][fld] = None if isna(v) else str(v).strip()
                 sum_final = safe_float(row.get(COL_FINAL, 0))
                 if is_dns_dnf(row.get(COL_FINAL)):
                     parsed[cat][n_key]["notes"].append((app, f"{TEMPLATE_APP_LABELS[DISCIPLINE][APP_KEYS.index(app)]}: {str(row.get(COL_FINAL)).strip()}"))
@@ -1303,10 +1364,10 @@ def is_final_label(label):
 def sheet_has_scores(xls, sh):
     """True, pokud je v listu exportu aspoň jedna známka (prázdné listy, např. družstva u párové
     soutěže, se přeskočí – jinak by kazily rozpoznání názvů kategorií)."""
-    df = pd.read_excel(xls, sheet_name=sh, header=1)
+    df = xls.read(sh)
     cols = {str(c).strip(): c for c in df.columns}
     c = find_col(cols, COL_FINAL)
-    return c is not None and df[c].map(parse_float).notna().any()
+    return c is not None and any(parse_float(r.get(c)) is not None for _, r in df.iterrows())
 
 
 def group_has_data(xls, group):
@@ -1343,14 +1404,14 @@ def pair_column_app(col_name):
 def is_pair_list(xls, sheet, title):
     if input_sheet_discipline(title) is not None:
         return False
-    df = pd.read_excel(xls, sheet_name=sheet, header=1, nrows=1)
+    df = xls.read(sheet, nrows=1)
     discs = {x[0] for x in (pair_column_app(c) for c in df.columns) if x}
     return TEAM_COL_MEMBER in [str(c).strip() for c in df.columns] and discs == {"MAG", "WAG"}
 
 
 def load_pair_list(xls, sheet):
     """Páry s pořadím, součtem a výslednými známkami členů po nářadích."""
-    df = pd.read_excel(xls, sheet_name=sheet, header=1)
+    df = xls.read(sheet)
     cols = {str(c).strip(): c for c in df.columns}
     c_team, c_member = find_col(cols, TEAM_COL_TEAM), find_col(cols, TEAM_COL_MEMBER)
     c_final, c_rank = find_col(cols, TEAM_COL_FINAL), find_col(cols, TEAM_COL_RANK)
@@ -1358,11 +1419,11 @@ def load_pair_list(xls, sheet):
     pairs, cur = [], None
     for _, row in df.iterrows():
         t = row.get(c_team)
-        if pd.notna(t) and str(t).strip():
+        if not isna(t) and str(t).strip():
             cur = {"rank": parse_float(row.get(c_rank)), "name": str(t).strip(),
                    "total": parse_float(row.get(c_final)), "members": []}
             pairs.append(cur)
-        elif cur is not None and pd.notna(row.get(c_member)):
+        elif cur is not None and not isna(row.get(c_member)):
             sc = {da: parse_float(row.get(c)) for c, da in app_cols.items() if parse_float(row.get(c)) is not None}
             cur["members"].append({"name": re.sub(r"\s+", " ", str(row.get(c_member))).strip(), "scores": sc})
     return pairs
@@ -1527,7 +1588,7 @@ def process_discipline(xls, titles, wb, in_sheets, tpl_sheets, pair_lists, vault
 
 def process_excel(input_path, target_path, output_path, vault_mode="auto",
                   team_count=None, category_regex=r"U\d+", team_keyword="druzstv"):
-    xls = pd.ExcelFile(input_path)
+    xls = ExcelBook(input_path)
     titles = read_sheet_titles(input_path)
     wb = openpyxl.load_workbook(target_path)
     REPORT.clear()
