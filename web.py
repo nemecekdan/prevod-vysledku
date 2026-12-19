@@ -169,8 +169,8 @@ def convert(payload):
     fresh_converter()
     tmp = Path(tempfile.mkdtemp(prefix="prevod-"))
     try:
-        inp = tmp / ("in_" + inp_name)
-        tpl = tmp / ("tpl_" + tpl_name)
+        inp = tmp / "in.xlsx"    # pevná přípona: mobil exporty přejmenuje (….xlsx_2.xls), openpyxl by je odmítl
+        tpl = tmp / "tpl.xlsx"
         inp.write_bytes(base64.b64decode(payload["input"]["data"]))
         tpl.write_bytes(base64.b64decode(payload["template"]["data"]))
 
