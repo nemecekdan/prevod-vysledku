@@ -365,6 +365,9 @@ def run(p):
         return {"ok": False, "error": str(e), "log": buf.getvalue()}
     except Exception as e:
         return {"ok": False, "error": f"{type(e).__name__}: {e}", "log": buf.getvalue() + traceback.format_exc()}
+    if cr.GIS.get("skipped"):
+        notes.append(f"Chybějící ev. č. ({cr.GIS['skipped']}) se ve webové verzi nedohledávají – gymfed.cz "
+                     "prohlížeč nepustí. Pro doplnění ev. č. použijte aplikaci v počítači.")
     stem = tpl_name.rsplit(".", 1)[0]
     return {"ok": True, "swapped": swapped, "notes": notes, "log": buf.getvalue(), "report": report,
             "filename": f"{stem}_vyplneno.xlsx", "data": base64.b64encode(open(out, "rb").read()).decode()}

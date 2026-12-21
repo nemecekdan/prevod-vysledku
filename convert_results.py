@@ -344,7 +344,7 @@ NAME_PARTICLES = {"van", "von", "de", "du", "der", "den", "da", "di", "del", "de
 GYMFED_URL = "https://www.gymfed.cz"
 GIS_SPORT = {"MAG": "SGM", "WAG": "SGZ"}       # sportovní gymnastika muži / ženy
 # shortcut: v prohlížeči (Pyodide, GitHub Pages) gymfed.cz kvůli CORS nejde číst – dohledává jen lokální aplikace
-GIS = {"enabled": sys.platform != "emscripten", "offline": None, "cache": {}}
+GIS = {"enabled": sys.platform != "emscripten", "offline": None, "cache": {}, "skipped": 0}
 
 
 def parse_search_people(html):
@@ -377,6 +377,7 @@ def gis_candidates(name):
     """Osoby sportovní gymnastiky (aktuální disciplíny) se stejným jménem: [(ev. č., ročník)].
     None, když gymfed.cz nejde použít."""
     if not GIS["enabled"] or GIS["offline"]:
+        GIS["skipped"] += 1          # kolik ev. č. zůstalo nedohledaných (webová verze to oznámí)
         return None
     sport = GIS_SPORT.get(DISCIPLINE, "SGM")
     key = (normalize_name_key(name), sport)
@@ -1731,7 +1732,7 @@ def process_discipline(xls, titles, wb, in_sheets, tpl_sheets, pair_lists, vault
 def process_excel(input_path, target_path, output_path, vault_mode="auto",
                   team_count=None, category_regex=r"U\d+", team_keyword="druzstv", gis=True):
     xls = ExcelBook(input_path)
-    GIS["enabled"], GIS["offline"] = gis and sys.platform != "emscripten", None
+    GIS["enabled"], GIS["offline"], GIS["skipped"] = gis and sys.platform != "emscripten", None, 0
     titles = read_sheet_titles(input_path)
     wb = openpyxl.load_workbook(target_path)
     REPORT.clear()
