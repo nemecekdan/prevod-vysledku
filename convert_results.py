@@ -342,9 +342,12 @@ NAME_PARTICLES = {"van", "von", "de", "du", "der", "den", "da", "di", "del", "de
 # (www.gymfed.cz/vyhledat/<jméno>, detail www.gymfed.cz/osoby/<ev. č.>).
 
 GYMFED_URL = "https://www.gymfed.cz"
+# Webová verze (Pyodide v prohlížeči) čte gymfed.cz přes vlastní Cloudflare Worker (cloudflare/worker.js):
+# gymfed.cz neposílá CORS hlavičky, prohlížeč by stránky jinak nepustil.
+GYMFED_PROXY_URL = "https://gymfed-proxy.nemecekdan.workers.dev"
 GIS_SPORT = {"MAG": "SGM", "WAG": "SGZ"}       # sportovní gymnastika muži / ženy
-# shortcut: v prohlížeči (Pyodide, GitHub Pages) gymfed.cz kvůli CORS nejde číst – dohledává jen lokální aplikace
-GIS = {"enabled": sys.platform != "emscripten", "offline": None, "cache": {}, "skipped": 0}
+IN_BROWSER = sys.platform == "emscripten"
+GIS = {"enabled": True, "offline": None, "cache": {}, "skipped": 0}
 
 
 def parse_search_people(html):
@@ -368,6 +371,12 @@ def parse_person(html):
 
 
 def _fetch(url):
+    if IN_BROWSER:
+        from pyodide.http import open_url      # synchronní XHR – převod běží v jednom kroku
+        try:
+            return open_url(url.replace(GYMFED_URL, GYMFED_PROXY_URL)).read()
+        except Exception as e:                 # chyba z JS (síť, CORS) -> stejné chování jako bez sítě
+            raise OSError(str(e)) from e
     req = urllib.request.Request(url, headers={"User-Agent": "prevod-vysledku"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read().decode("utf-8", errors="replace")
@@ -1732,7 +1741,7 @@ def process_discipline(xls, titles, wb, in_sheets, tpl_sheets, pair_lists, vault
 def process_excel(input_path, target_path, output_path, vault_mode="auto",
                   team_count=None, category_regex=r"U\d+", team_keyword="druzstv", gis=True):
     xls = ExcelBook(input_path)
-    GIS["enabled"], GIS["offline"], GIS["skipped"] = gis and sys.platform != "emscripten", None, 0
+    GIS["enabled"], GIS["offline"], GIS["skipped"] = gis, None, 0
     titles = read_sheet_titles(input_path)
     wb = openpyxl.load_workbook(target_path)
     REPORT.clear()

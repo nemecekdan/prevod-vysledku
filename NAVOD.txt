@@ -71,8 +71,9 @@ EV. Č. Z GYMFED.CZ
   na www.gymfed.cz (jen sportovní gymnastika – muži SGM, ženy SGZ; při shodě
   jmen rozhodne ročník, je-li vyplněný). Když je stejných jmen víc, ukáže
   v souhrnu kandidáty s odkazy na gymfed.cz: kliknutím na ev. č. se zapíše
-  do hotového souboru, nebo „Přeskočit“. Potřebuje internet a funguje
-  v aplikaci na počítači (spustit.sh / spustit.bat), ne ve verzi na webu.
+  do hotového souboru, nebo „Přeskočit“. Potřebuje internet; funguje
+  v aplikaci v počítači i ve webové verzi (ta čte gymfed.cz přes
+  prostředníka na Cloudflare, gymfed-proxy.nemecekdan.workers.dev).
   Bez dohledání: convert_results.py ... --bez-gis
 
 POKROČILÉ NASTAVENÍ (obvykle není potřeba měnit)
