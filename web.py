@@ -273,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with convert_lock:
                     fresh_converter().apply_gis_choice(str(p), str(data["list"]), int(data["row"]), int(data["id"]),
-                                                             str(data["jmeno"]))
+                                                             str(data["jmeno"]), data.get("oddil"))
                 self._send(200, {"ok": True})
             except PermissionError:
                 self._send(200, {"ok": False, "error": "Soubor je otevřený v jiném programu – zavřete ho a zkuste to znovu."})

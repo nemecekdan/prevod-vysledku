@@ -2,6 +2,7 @@
 // takže prohlížeč jeho stránky číst nesmí. Worker propustí jen vyhledávání a detail osoby.
 const ALLOWED_ORIGIN = /^(https:\/\/nemecekdan\.github\.io|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)$/;
 const ALLOWED_PATH = /^\/(vyhledat\/[^/]+|osoby\/\d+)$/;
+const CLUB_DIRECTORY = /^\/adresar\/\?sport=SG[MZ]$/;       // adresář oddílů (č. oddílu)
 
 export default {
   async fetch(req) {
@@ -11,8 +12,9 @@ export default {
       "Vary": "Origin",
     };
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-    const path = new URL(req.url).pathname;
-    if (req.method !== "GET" || !ALLOWED_PATH.test(path)) {
+    const url = new URL(req.url);
+    const path = ALLOWED_PATH.test(url.pathname) ? url.pathname : url.pathname + url.search;
+    if (req.method !== "GET" || !(ALLOWED_PATH.test(path) || CLUB_DIRECTORY.test(path))) {
       return new Response("Nepovolená adresa.", { status: 404, headers: cors });
     }
     const r = await fetch("https://www.gymfed.cz" + path, {
