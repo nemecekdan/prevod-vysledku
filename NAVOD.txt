@@ -70,7 +70,8 @@ EV. Č. Z GYMFED.CZ
   Když v šabloně chybí ev. č., aplikace ho podle jména najde v adresáři osob
   na www.gymfed.cz (jen sportovní gymnastika – muži SGM, ženy SGZ; při shodě
   jmen rozhodne ročník, je-li vyplněný). Doplní i č. oddílu (z adresáře
-  oddílů na gymfed.cz podle oddílu závodníka). Když je stejných jmen víc, ukáže
+  oddílů na gymfed.cz podle oddílu závodníka), ročník a trenéra, pokud chybí.
+  Bez ročníku se výsledek v GIS nezobrazí v profilu závodníka. Když je stejných jmen víc, ukáže
   v souhrnu kandidáty s odkazy na gymfed.cz: kliknutím na ev. č. se zapíše
   do hotového souboru, nebo „Přeskočit“. Potřebuje internet; funguje
   v aplikaci v počítači i ve webové verzi (ta čte gymfed.cz přes

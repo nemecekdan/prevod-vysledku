@@ -12,12 +12,16 @@ SEARCH = '''<div id="block-cat4"><table><tr><td><a href="/osoby/581918">
 PERSON = '''<tr><th class='left'>Ročník:</th><td>2008</td></tr>
 <tr><th class='left'>Oddíl:</th><td>
 <a href="/adresar/oddil">Tělocvičná jednota Sokol Brno I</a> (SGM, TG)
+</td></tr><tr><th class='left'>Trenér:</th><td>Caska ml., Hron</td></tr><tr><td>
 </td></tr>'''
 
 assert cr.parse_search_people(SEARCH) == [("581918", "Sova Martin"), ("1", "Nováková Stela")]
 assert cr.parse_search_people("<html></html>") == []
-assert cr.parse_person(PERSON) == (2008, [("Tělocvičná jednota Sokol Brno I", {"SGM", "TG"})])
-assert cr.parse_person("") == (None, [])
+assert cr.parse_person(PERSON) == (2008, [("Tělocvičná jednota Sokol Brno I", {"SGM", "TG"})], "Caska ml., Hron")
+assert cr.parse_person("") == (None, [], None)
+# vyplněné údaje se nepřepíší, prázdné (i ročník 0) doplní
+assert cr.fill_person_meta([None, 9999, "X", 0, "o", None], {"id": 1, "oddil": 4277, "rocnik": 2010, "trener": "T"}) \
+    == [1, 9999, "X", 2010, "o", "T"]
 CLUBS = '''<td> <a href="/adresar/oddil/7804"> <h8>BubbleGym, z.s.</h8> </a></td>
 <td><a href="/adresar/oddil/4277"><h8>Tělocvičná jednota Sokol Brno I</h8></a></td>'''
 assert cr.parse_club_directory(CLUBS) == {"BubbleGym, z.s.": 7804, "Tělocvičná jednota Sokol Brno I": 4277}
@@ -46,10 +50,11 @@ cr.mark_gis_cell(ws, 7, reason, cands)
 assert ws.cell(7, 2).fill.start_color.rgb.endswith("F4B183") and "osoby/11" in ws.cell(7, 2).comment.text
 path = os.path.join(tempfile.mkdtemp(), "out.xlsx")
 wb.save(path)
-cr.apply_gis_choice(path, "U9", 7, 11, "Adam Novák", 7804)
+cr.apply_gis_choice(path, "U9", 7, 11, "Adam Novák", 7804, 2016, "Trenér X")
 ws = openpyxl.load_workbook(path)["U9"]
 c = ws.cell(7, 2)
 assert c.value == 11 and c.comment is None and c.fill.fill_type is None and ws.cell(7, 3).value == 7804
+assert ws.cell(7, 5).value == 2016 and ws.cell(7, 7).value == "Trenér X"
 try:
     cr.apply_gis_choice(path, "U9", 7, 10, "Novák Adam")                      # podruhé už ne
     raise AssertionError("přepsalo vyplněné ev. č.")

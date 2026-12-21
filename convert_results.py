@@ -361,13 +361,14 @@ def parse_search_people(html):
 
 
 def parse_person(html):
-    """Detail osoby -> (ročník | None, [(název oddílu, množina sportů, např. {'SGM'})])."""
+    """Detail osoby -> (ročník | None, [(název oddílu, množina sportů, např. {'SGM'})], trenér | None)."""
     m = re.search(r"Ročník:</th>\s*<td>\s*(\d{4})", html)
+    t = re.search(r"Trenér:</th>\s*<td>([^<]*)</td>", html)
     clubs = []
     for td in re.findall(r"Oddíl:</th>\s*<td>(.*?)</td>", html, re.S):
         for club, grp in re.findall(r"<a[^>]*>([^<]*)</a>\s*\(([^)]*)\)", td):
             clubs.append((re.sub(r"\s+", " ", club).strip(), {x.strip().upper() for x in grp.split(",")}))
-    return (int(m.group(1)) if m else None), clubs
+    return (int(m.group(1)) if m else None), clubs, (re.sub(r"\s+", " ", t.group(1)).strip() or None if t else None)
 
 
 def parse_club_directory(html):
@@ -399,7 +400,7 @@ def _fetch(url):
 
 def gis_candidates(name):
     """Osoby sportovní gymnastiky (aktuální disciplíny) se stejným jménem:
-    [{"id", "rocnik", "oddil" (č. oddílu | None), "url"}]. None, když gymfed.cz nejde použít."""
+    [{"id", "rocnik", "oddil" (č. oddílu | None), "trener", "url"}]. None, když gymfed.cz nejde použít."""
     if not GIS["enabled"] or GIS["offline"]:
         GIS["skipped"] += 1          # kolik ev. č. zůstalo nedohledaných (webová verze to oznámí)
         return None
@@ -410,10 +411,10 @@ def gis_candidates(name):
             found = parse_search_people(_fetch(f"{GYMFED_URL}/vyhledat/{urllib.parse.quote(str(name).strip())}"))
             cands = []
             for pid in dict.fromkeys(p for p, n in found if normalize_name_key(n) == key[0]):
-                year, clubs = parse_person(_fetch(f"{GYMFED_URL}/osoby/{pid}"))
+                year, clubs, trainer = parse_person(_fetch(f"{GYMFED_URL}/osoby/{pid}"))
                 nums = {club_number(c) for c, sports in clubs if sport in sports}
                 if nums:      # oddíl s tímto sportem; č. oddílu jen když je jednoznačné
-                    cands.append({"id": int(pid), "rocnik": year, "url": f"{GYMFED_URL}/osoby/{pid}",
+                    cands.append({"id": int(pid), "rocnik": year, "trener": trainer, "url": f"{GYMFED_URL}/osoby/{pid}",
                                   "oddil": nums.pop() if len(nums) == 1 else None})
         except OSError as e:
             GIS["offline"] = str(e)
@@ -445,6 +446,15 @@ def gis_lookup(name, rocnik=None, quiet_missing=False):
     return None, "víc osob se stejným jménem na gymfed.cz – vyberte ev. č.", cands
 
 
+def fill_person_meta(meta, person):
+    """Doplní do prázdných údajů řádku ev. č., č. oddílu, ročník a trenéra z gymfed.cz.
+    meta = [ev. č., č. oddílu, jméno, ročník, oddíl, trenér]; ročník 0 = prázdný (tak ho vrací GIS)."""
+    for i, key in ((0, "id"), (1, "oddil"), (3, "rocnik"), (5, "trener")):
+        if meta[i] in (None, "", 0) and person.get(key):
+            meta[i] = person[key]
+    return meta
+
+
 def mark_gis_cell(ws, r, reason, cands):
     """Buňka ev. č., které se nepodařilo jednoznačně doplnit: oranžová + komentář."""
     cell = ws.cell(r, 2)
@@ -453,19 +463,22 @@ def mark_gis_cell(ws, r, reason, cands):
     cell.comment = Comment(text, "Převod výsledků", width=320, height=120)
 
 
-def apply_gis_choice(path, sheet, row, ev_c, name, oddil=None):
-    """Zapíše ev. č. (a prázdné č. oddílu) vybrané uživatelem do hotového souboru (odstraní varování)."""
+def apply_gis_choice(path, sheet, row, ev_c, name, oddil=None, rocnik=None, trener=None):
+    """Zapíše vybranou osobu (ev. č.; prázdné č. oddílu, ročník a trenéra) do hotového souboru, odstraní varování."""
     wb = openpyxl.load_workbook(path)
     ws = wb[sheet]
     cell = ws.cell(int(row), 2)
     if normalize_name_key(str(ws.cell(int(row), NAME_COL).value or "")) != normalize_name_key(name) \
             or cell.value not in (None, ""):
         raise ValueError(f"Na řádku {row} listu {sheet} není {name} bez ev. č. (soubor se mezitím změnil?)")
-    cell.value = int(ev_c)
-    cell.fill = copy(ws.cell(int(row), 3).fill)
+    fill = copy(ws.cell(int(row), 3).fill)
     cell.comment = None
-    if oddil and ws.cell(int(row), 3).value in (None, ""):
-        ws.cell(int(row), 3).value = int(oddil)
+    meta = fill_person_meta([ws.cell(int(row), c).value for c in META_COLS],
+                            {"id": int(ev_c), "oddil": int(oddil) if oddil else None,
+                             "rocnik": int(rocnik) if rocnik else None, "trener": trener or None})
+    for c, v in zip(META_COLS, meta):
+        ws.cell(int(row), c).value = v
+    cell.fill = fill
     wb.save(path)
 
 
@@ -1122,9 +1135,10 @@ def process_team_sheet(ws, athletes, source_teams, team_count, meta_by_key=None)
                 if ws.cell(curr_r, 2).value in (None, ""):
                     person, gis_reason, cands = gis_lookup(m_name, ws.cell(curr_r, 5).value, quiet_missing=empty_template)
                     if person:
-                        ws.cell(curr_r, 2).value, gis_found = person["id"], True
-                        if ws.cell(curr_r, 3).value in (None, ""):
-                            ws.cell(curr_r, 3).value = person["oddil"]
+                        meta = fill_person_meta([ws.cell(curr_r, c).value for c in META_COLS], person)
+                        for c, v in zip(META_COLS, meta):
+                            ws.cell(curr_r, c).value = v
+                        gis_found = True
                     elif gis_reason:
                         gis_warn_rows.append((curr_r, gis_reason, cands))
                         if cands:
@@ -1132,7 +1146,7 @@ def process_team_sheet(ws, athletes, source_teams, team_count, meta_by_key=None)
                 if not ath:
                     reasons.append("přihlášen v GIS, ale v Elevienu nemá výsledky")
                 if mr.get("extra") or blk["is_extra_team"]:
-                    reasons.append("není v přihláškách GIS" + (" (ev. č. a oddíl doplněny z gymfed.cz)" if gis_found
+                    reasons.append("není v přihláškách GIS" + (" (údaje doplněny z gymfed.cz)" if gis_found
                                                                else "" if gis_reason else " (chybí ev. č.)"))
                 if ath and not all(i["ok"] for i in ath["apparatus"].values()):
                     reasons.append("D + E − pen nesedí se známkou")
@@ -1437,9 +1451,7 @@ def process_individual_sheet(ws, cat_data, cat_team_data, empty_template=False):
         if rd["meta"][0] in (None, ""):
             person, gis_reason, cands = gis_lookup(rd["meta"][2], rd["meta"][3], quiet_missing=empty_template)
             if person:
-                rd["meta"][0] = person["id"]
-                if rd["meta"][1] in (None, ""):
-                    rd["meta"][1] = person["oddil"]
+                fill_person_meta(rd["meta"], person)
                 rd["gis_found"] = True
             elif gis_reason:
                 rd["gis_warn"] = (gis_reason, cands)
@@ -1448,7 +1460,7 @@ def process_individual_sheet(ws, cat_data, cat_team_data, empty_template=False):
             stav, reasons = "neprevedeno", ["přihlášen v GIS, ale v Elevienu nemá výsledky"]
         else:
             if not rd["in_team"] and not empty_template:
-                reasons.append("není v přihláškách GIS" + (" (ev. č. a oddíl doplněny z gymfed.cz)" if rd.get("gis_found")
+                reasons.append("není v přihláškách GIS" + (" (údaje doplněny z gymfed.cz)" if rd.get("gis_found")
                                                            else "" if rd.get("gis_warn") else " (chybí ev. č.)"))
             if rd["app_mismatches"]:
                 reasons.append("D + E − pen nesedí se známkou: " + ", ".join(sorted(rd["app_mismatches"])))

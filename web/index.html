@@ -372,9 +372,9 @@ def run(p):
     return {"ok": True, "swapped": swapped, "notes": notes, "log": buf.getvalue(), "report": report,
             "filename": f"{stem}_vyplneno.xlsx", "data": base64.b64encode(open(out, "rb").read()).decode()}
 
-def choose(sheet, row, ev_c, name, oddil=None):
+def choose(sheet, row, ev_c, name, oddil=None, rocnik=None, trener=None):
     try:
-        cr.apply_gis_choice("/tmp/out.xlsx", sheet, row, ev_c, name, oddil)
+        cr.apply_gis_choice("/tmp/out.xlsx", sheet, row, ev_c, name, oddil, rocnik, trener)
     except Exception as e:
         return {"ok": False, "error": str(e)}
     return {"ok": True, "data": base64.b64encode(open("/tmp/out.xlsx", "rb").read()).decode()}
@@ -429,7 +429,7 @@ function reportHtml(report) {
 function pickHtml(r) {
   if (!r.gis || !r.gis.kandidati) return "";
   return `<div class="pick" data-list="${esc(r.list)}" data-row="${r.gis.row}" data-jmeno="${esc(r.jmeno)}">${r.gis.kandidati.map(c => `
-    <button class="btn" data-id="${c.id}" data-oddil="${c.oddil || ""}">ev. č. ${c.id}${c.rocnik ? ` · ${c.rocnik}` : ""}</button>
+    <button class="btn" data-id="${c.id}" data-oddil="${c.oddil || ""}" data-rocnik="${c.rocnik || ""}" data-trener="${esc(c.trener || "")}">ev. č. ${c.id}${c.rocnik ? ` · ${c.rocnik}` : ""}</button>
     <a class="gf" href="${esc(c.url)}" target="_blank" rel="noopener">gymfed.cz ↗</a>`).join("")}
     <button class="btn" data-skip>Přeskočit</button></div>`;
 }
@@ -440,7 +440,7 @@ const xlsxUrl = b64 => URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), 
 async function choose(token, body) {
   if (LOCAL) return api("/api/choose", { token, ...body });
   const py = await loadPython();       // webová verze: zapíše se do souboru v prohlížeči, odkaz ke stažení se obnoví
-  const res = py.globals.get("choose")(body.list, body.row, body.id, body.jmeno, body.oddil).toJs({ dict_converter: Object.fromEntries });
+  const res = py.globals.get("choose")(body.list, body.row, body.id, body.jmeno, body.oddil, body.rocnik, body.trener).toJs({ dict_converter: Object.fromEntries });
   if (res.ok) $("#download").href = xlsxUrl(res.data);
   return res;
 }
@@ -451,7 +451,8 @@ function setupPicks(box, token) {
     if (!b) return;
     if (b.hasAttribute("data-skip")) { el.innerHTML = `<span class="done">Přeskočeno – ev. č. zůstává prázdné.</span>`; return; }
     el.querySelectorAll("button").forEach(x => x.disabled = true);
-    const res = await choose(token, { list: el.dataset.list, row: +el.dataset.row, id: +b.dataset.id, jmeno: el.dataset.jmeno, oddil: +b.dataset.oddil || null })
+    const res = await choose(token, { list: el.dataset.list, row: +el.dataset.row, id: +b.dataset.id, jmeno: el.dataset.jmeno,
+      oddil: +b.dataset.oddil || null, rocnik: +b.dataset.rocnik || null, trener: b.dataset.trener || null })
       .catch(() => ({ ok: false, error: "Spojení s aplikací se přerušilo." }));
     if (res.ok) el.innerHTML = `<span class="done">✓ Doplněno ev. č. ${b.dataset.id}</span>`;
     else { el.querySelectorAll("button").forEach(x => x.disabled = false); alert(res.error); }
