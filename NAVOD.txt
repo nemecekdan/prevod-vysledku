@@ -62,6 +62,18 @@ BARVY VE VÝSLEDKU
   světle červená závodník / družstvo je ve výsledcích navíc (mimo přihlášky);
                  v družstvech i člen, který za družstvo závodil, ale není v šabloně
   červená        číslo nesouhlasí s Elevienem (i o 0,001)
+  oranžová ev. č. chybí a na gymfed.cz ho nejde jednoznačně najít – nikdo
+                 ve sportovní gymnastice, nebo víc lidí se stejným jménem
+                 (důvod a odkazy na kandidáty jsou v komentáři buňky)
+
+EV. Č. Z GYMFED.CZ
+  Když v šabloně chybí ev. č., aplikace ho podle jména najde v adresáři osob
+  na www.gymfed.cz (jen sportovní gymnastika – muži SGM, ženy SGZ; při shodě
+  jmen rozhodne ročník, je-li vyplněný). Když je stejných jmen víc, ukáže
+  v souhrnu kandidáty s odkazy na gymfed.cz: kliknutím na ev. č. se zapíše
+  do hotového souboru, nebo „Přeskočit“. Potřebuje internet a funguje
+  v aplikaci na počítači (spustit.sh / spustit.bat), ne ve verzi na webu.
+  Bez dohledání: convert_results.py ... --bez-gis
 
 POKROČILÉ NASTAVENÍ (obvykle není potřeba měnit)
   Přeskok – automaticky (podle víceboje / průměr ve finále) / lepší z pokusů / průměr / první pokus

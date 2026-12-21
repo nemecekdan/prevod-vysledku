@@ -265,6 +265,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/convert":
             self._send(200, convert(data))
+        elif url.path == "/api/choose":       # ev. č. vybrané z více osob se stejným jménem
+            p = results.get(data.get("token", ""))
+            if not p:
+                self._send(404, {"ok": False, "error": "Výsledek už není k dispozici."})
+                return
+            try:
+                with convert_lock:
+                    fresh_converter().apply_gis_choice(str(p), str(data["list"]), int(data["row"]), int(data["id"]),
+                                                             str(data["jmeno"]))
+                self._send(200, {"ok": True})
+            except PermissionError:
+                self._send(200, {"ok": False, "error": "Soubor je otevřený v jiném programu – zavřete ho a zkuste to znovu."})
+            except (KeyError, ValueError, TypeError) as e:
+                self._send(200, {"ok": False, "error": str(e) or "Neplatný požadavek."})
         elif url.path in ("/api/open", "/api/folder"):
             p = results.get(data.get("token", ""))
             if not p:

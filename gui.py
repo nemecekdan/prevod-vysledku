@@ -193,7 +193,8 @@ class App(tk.Tk):
         legend.grid(row=12, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 4))
         for color, text in (("#FFF2CC", "chybí ve výsledcích"),
                             ("#FFC7CE", "navíc / mimo družstvo"),
-                            ("#FF9999", "nesouhlasí s Elevienem")):
+                            ("#FF9999", "nesouhlasí s Elevienem"),
+                            ("#F4B183", "ev. č. nedohledáno")):
             tk.Label(legend, bg=color, width=2, relief="solid", borderwidth=1).pack(side="left")
             ttk.Label(legend, text=text).pack(side="left", padx=(4, 14))
 

@@ -161,6 +161,10 @@
   table.issues td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
   table.issues td:first-child { width: 1.5em; }
   table.issues .sheet { color: var(--muted); font-size: 12px; }
+  .pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+  .pick .btn { padding: 4px 10px; font-size: 13px; }
+  .pick a.gf { font-size: 12px; color: var(--muted); margin-right: 6px; }
+  .pick .done { font-size: 13px; color: var(--muted); }
   .loading { font-size: 13px; color: var(--muted); margin-top: 10px; }
   details.log { margin-top: 16px; }
   details.log summary { cursor: pointer; color: var(--muted); font-size: 13px; }
@@ -256,6 +260,7 @@
       <li><span class="sw" style="background:#FFF2CC"></span>závodník je přihlášený, ale chybí ve výsledcích</li>
       <li><span class="sw" style="background:#FFC7CE"></span>závodník / družstvo je ve výsledcích navíc (mimo přihlášky)</li>
       <li><span class="sw" style="background:#FF9999"></span>číslo nesouhlasí s Elevienem (i o 0,001)</li>
+      <li><span class="sw" style="background:#F4B183"></span>ev. č. chybí a na gymfed.cz ho nejde jednoznačně najít (důvod v komentáři buňky)</li>
     </ul>
   </section>
 </div>
@@ -408,7 +413,29 @@ function reportHtml(report) {
     </div>
     ${issues.length ? `<table class="issues">${issues.map(r => `<tr>
       <td title="${r.stav === "neprevedeno" ? "nepřevedeno" : "zkontrolovat"}">${r.stav === "neprevedeno" ? "✗" : "?"}</td>
-      <td><b>${esc(r.jmeno)}</b><div class="sheet">${esc(r.list)}</div></td><td>${esc(r.duvod)}</td></tr>`).join("")}</table>` : ""}`;
+      <td><b>${esc(r.jmeno)}</b><div class="sheet">${esc(r.list)}</div></td><td>${esc(r.duvod)}${pickHtml(r)}</td></tr>`).join("")}</table>` : ""}`;
+}
+
+// víc osob se stejným jménem na gymfed.cz: vybrat ev. č. (zapíše se do hotového souboru), nebo přeskočit
+function pickHtml(r) {
+  if (!r.gis || !r.gis.kandidati || !LOCAL) return "";
+  return `<div class="pick" data-list="${esc(r.list)}" data-row="${r.gis.row}" data-jmeno="${esc(r.jmeno)}">${r.gis.kandidati.map(c => `
+    <button class="btn" data-id="${c.id}">ev. č. ${c.id}${c.rocnik ? ` · ${c.rocnik}` : ""}</button>
+    <a class="gf" href="${esc(c.url)}" target="_blank" rel="noopener">gymfed.cz ↗</a>`).join("")}
+    <button class="btn" data-skip>Přeskočit</button></div>`;
+}
+
+function setupPicks(box, token) {
+  box.querySelectorAll(".pick").forEach(el => el.addEventListener("click", async e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-skip")) { el.innerHTML = `<span class="done">Přeskočeno – ev. č. zůstává prázdné.</span>`; return; }
+    el.querySelectorAll("button").forEach(x => x.disabled = true);
+    const res = await api("/api/choose", { token, list: el.dataset.list, row: +el.dataset.row, id: +b.dataset.id, jmeno: el.dataset.jmeno })
+      .catch(() => ({ ok: false, error: "Spojení s aplikací se přerušilo." }));
+    if (res.ok) el.innerHTML = `<span class="done">✓ Doplněno ev. č. ${b.dataset.id}</span>`;
+    else { el.querySelectorAll("button").forEach(x => x.disabled = false); alert(res.error); }
+  }));
 }
 
 // nastavení z minula
@@ -454,6 +481,7 @@ function showResult(res) {
   if (res.log) html += `<details class="log"><summary>Podrobnosti převodu</summary><pre>${esc(res.log)}</pre></details>`;
   box.innerHTML = html;
   if (res.ok && LOCAL) {
+    setupPicks(box, res.token);
     $("#open-file").onclick = () => api("/api/open", { token: res.token });
     $("#open-folder").onclick = () => api("/api/folder", { token: res.token });
   }
